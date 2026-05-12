@@ -1,0 +1,358 @@
+#Lista 5 - Bibliotecas Internas
+
+# ==== EXERCÍCIO 1
+import os
+from datetime import datetime
+
+caminho = input("\nDigite o caminho: ")
+conteudo = os.listdir(caminho)
+
+print("\n--- Conteudo do caminho: ---")
+
+contador = 1
+total_arquivos = 0
+total_pastas = 0
+tamanho_total_arquivos = 0
+
+for item in conteudo:
+    if item.lower() == "desktop.ini": #Fiz isso pq esse arquivo oculto eh criado automaticamente pelo Windows q armazena a configuracao de personalizacao da pasta
+        continue
+    
+    caminho_todo = os.path.join(caminho, item)
+    tamanho = os.path.getsize(caminho_todo)
+    timestamp = os.path.getmtime(caminho_todo)
+    data_formatada = datetime.fromtimestamp(timestamp).strftime('%d/%m/%Y %H:%M:%S')
+
+    if os.path.isfile(caminho_todo):
+        print(f"{contador}. Nome do Arquivo: {item}")
+        total_arquivos += 1
+        tamanho_total_arquivos += tamanho
+        print(f"Tamanho: {tamanho} bytes")
+        print(f"Data de modificacao: {data_formatada}")
+    else:
+        print(f"{contador}. Nome da Pasta: {item}")
+        total_pastas += 1
+
+    contador += 1
+
+print(f"\nTotal de arquivos: {total_arquivos}")
+print(f"Total de pastas: {total_pastas}")
+print(f"Tamanho total dos arquivos: {tamanho_total_arquivos} bytes")
+
+# ==== EXERCÍCIO 2
+
+# estatistica/analise.py:
+
+def estatisticas(dados, campo):
+    if not dados:
+        return {}
+
+    valores = [item[campo] for item in dados if isinstance(item.get(campo), (int, float))]
+
+    if not valores:
+        return {"erro": "Nenhum dado numerico encontrado neste campo."}
+
+    total = sum(valores)
+
+    return {
+        "media": total / len(valores),
+        "minimo": min(valores),
+        "maximo": max(valores),
+        "total": total,
+        "quantidade": len(valores)
+    }
+
+# estatistica/leitor.py:
+import csv
+
+def ler_csv(caminho):
+    dados = []
+    try:
+        with open(caminho, mode='r', encoding='utf-8') as ficheiro:
+            leitor = csv.DictReader(ficheiro)
+            for linha in leitor:
+                for chave, valor in linha.items():
+                    try:
+                        if '.' in valor:
+                            linha[chave] = float(valor)
+                        else:
+                            linha[chave] = int(valor)
+                    except ValueError:
+                        pass 
+                dados.append(linha)
+        return dados
+    except FileNotFoundError:
+        print(f"Erro: Arquivo {caminho} nao encontrado.")
+        return []
+
+# estatistica/__init__.py:
+#*vazio*
+
+# exercicio2/main.py:
+import os
+from estatistica.leitor import ler_csv
+from estatistica.analise import estatisticas
+
+diretorio_atual = os.path.dirname(os.path.abspath(__file__))
+caminho_csv = os.path.join(diretorio_atual, "vendas.csv")
+dados = ler_csv(caminho_csv)
+res = estatisticas(dados, "valor")
+
+print(f"\n--- Estatisticas da coluna 'valor' ---")
+print(f"Media:  R$ {res['media']:>10.2f}")
+print(f"Minimo: R$ {res['minimo']:>10.2f}")
+print(f"Maximo: R$ {res['maximo']:>10.2f}")
+print(f"Total:  R$ {res['total']:>10.2f}")
+
+# exercicio2/vendas.csv:
+produto,valor,quantidade
+Notebook,4500.00,2
+Mouse,150.50,10
+Teclado,220.00,5
+Monitor,1200.00,3
+Cadeira Gamer,1800.00,1
+
+# ==== EXERCÍCIO 3
+
+#interprete.py:
+import re
+
+OPERADORES = {
+    '+': lambda a, b: a + b,
+    '-': lambda a, b: a - b,
+    '*': lambda a, b: a * b,
+    '/': lambda a, b: a / b if b != 0 else float('nan')
+}
+
+def avaliar(expressao):
+    tokens = re.findall(r'\d+\.?\d*|[\+\-\*\/\(\)]', expressao)
+    pos = 0
+
+    def parse_expressao():
+        nonlocal pos
+        resultado = parse_termo()
+        while pos < len(tokens) and tokens[pos] in ('+', '-'):
+            op = tokens[pos]
+            pos += 1
+            proximo_valor = parse_termo()
+            resultado = OPERADORES[op](resultado, proximo_valor)
+        return resultado
+
+    def parse_termo():
+        nonlocal pos
+        resultado = parse_fator()
+        while pos < len(tokens) and tokens[pos] in ('*', '/'):
+            op = tokens[pos]
+            pos += 1
+            proximo_valor = parse_fator()
+            resultado = OPERADORES[op](resultado, proximo_valor)
+        return resultado
+
+    def parse_fator():
+        nonlocal pos
+
+        if pos >= len(tokens):
+            raise ValueError("Expressao incompleta")
+
+        token = tokens[pos]
+
+        if token in ('+', '-'):
+            op = token
+            pos += 1
+            valor = parse_fator()
+
+            return valor if op == '+' else -valor
+
+        if token == '(':
+            pos += 1
+            resultado = parse_expressao()
+
+            if pos < len(tokens) and tokens[pos] == ')':
+                pos += 1
+                return resultado
+
+            raise ValueError("Parenteses nao fechado")
+
+        pos += 1
+
+        try:
+            return float(token)
+        except ValueError:
+            raise ValueError(f"Token invalido: {token}")
+
+    try:
+        resultado_final = parse_expressao()
+        if pos < len(tokens):
+            raise ValueError("Erro de sintaxe proximo a " + tokens[pos])
+        return resultado_final
+    except Exception as e:
+        return f"Erro: {e}"
+
+if __name__ == "__main__":
+    testes = [
+        "3 + 5 * (2 -8)",
+        "10 / (2 + 3)",
+        "5 + + 5",
+        "5 * -2",
+        "-5 + 3",
+        "(2 +2 - (9 - 1", 
+        "(2 + 3",
+        "2 + "      
+    ]
+    
+    for ex in testes:
+        print(f"Expressao: {ex} | Resultado: {avaliar(ex)}")
+
+# ==== EXERCÍCIO 4
+
+# jogo/__init__.py:
+*vazio*
+
+# jogo/dados.py:
+import random
+
+def lancar_dado(lados=6):
+    """Simula o lancamento de um dado de 'n' lados."""
+    return random.randint(1, lados)
+
+# jogo/eventos.py:
+class GerenciadorEventos:
+    def __init__(self):
+        self._eventos = {}
+
+    def registrar_evento(self, resultado, funcao):
+        """Associa uma funcao a um resultado especifico do dado."""
+        if resultado not in self._eventos:
+            self._eventos[resultado] = []
+        self._eventos[resultado].append(funcao)
+
+    def disparar(self, resultado):
+        """Executa todas as funcoes registradas para o resultado obtido."""
+        if resultado in self._eventos:
+            for funcao in self._eventos[resultado]:
+                funcao()
+        else:
+            print(f"O resultado {resultado} nao possui eventos associados.")
+
+# exercicio4/main.py:
+from jogo.dados import lancar_dado
+from jogo.eventos import GerenciadorEventos
+
+def evento_sorte():
+    print("EVENTO DISPARADO: Grande Sorte! Voce ganhou um bonus.")
+
+def evento_azar():
+    print("EVENTO DISPARADO: Que azar! Voce perdeu uma jogada.")
+
+def evento_comum():
+    print("EVENTO DISPARADO: Nada de especial aconteceu.")
+
+def main():
+    gerenciador = GerenciadorEventos()
+
+    gerenciador.registrar_evento(6, evento_sorte)
+    gerenciador.registrar_evento(1, evento_azar)
+    gerenciador.registrar_evento(3, evento_comum)
+
+    print("--- Simulador de Dados Iniciado ---")
+    
+    for i in range(1, 4):
+        resultado = lancar_dado()
+        print(f"\nLancamento {i}: O dado caiu em {resultado}")
+        gerenciador.disparar(resultado)
+
+if __name__ == "__main__":
+    main()
+
+# ==== EXERCÍCIO 5
+
+import zipfile
+import os
+import glob
+
+def criar_backup_txt(diretorio_alvo=os.getcwd()):
+    nome_zip = "backup.zip"
+    
+    arquivos_txt = glob.glob(os.path.join(diretorio_alvo, "*.txt"))
+    
+    if not arquivos_txt:
+        print("Nenhum arquivo .txt encontrado.")
+        return
+
+    relatorio = []
+
+    with zipfile.ZipFile(nome_zip, 'w', zipfile.ZIP_DEFLATED) as zip_f:
+        for arquivo in arquivos_txt:
+            tamanho_original = os.path.getsize(arquivo)
+            
+            zip_f.write(arquivo, os.path.basename(arquivo))
+            
+            info_zip = zip_f.getinfo(os.path.basename(arquivo))
+            tamanho_comprimido = info_zip.compress_size
+            
+            relatorio.append({
+                "nome": os.path.basename(arquivo),
+                "original": tamanho_original,
+                "comprimido": tamanho_comprimido
+            })
+
+    print(f"{'Arquivo':<30} | {'Original (bytes)':<25} | {'Comprimido (bytes)':<20}")
+    print("-" * 85)
+    for item in relatorio:
+        print(f"{item['nome']:<30} | {item['original']:<25} | {item['comprimido']:<25}")
+    
+    print(f"\nBackup concluido com sucesso em: {nome_zip}")
+
+if __name__ == "__main__":
+    criar_backup_txt()
+
+# ==== EXERCÍCIO 6
+
+from datetime import datetime
+
+primeira_data = input("Digite a primeira data: ")
+segunda_data = input("Digite a segunda data: ")
+
+try:
+    objeto_primeira_data = datetime.strptime(primeira_data, "%d/%m/%Y") #01/01/2026
+    objeto_segunda_data = datetime.strptime(segunda_data, "%d/%m/%Y") #01/01/2027
+
+    diferenca_dias = abs(objeto_segunda_data - objeto_primeira_data)
+    total_dias = diferenca_dias.days
+
+    diferenca_semanas = total_dias // 7
+    dias_fora_das_semanas = total_dias % 7
+
+    if objeto_primeira_data > objeto_segunda_data:
+        data_maior = primeira_data
+    elif objeto_segunda_data > objeto_primeira_data:
+        data_maior = segunda_data
+    else:
+        data_maior = "As datas sao iguais"
+
+    print(f"Diferenca em dias: {total_dias} dias.")
+    print(f"Diferenca em semanas: {diferenca_semanas} semanas e {dias_fora_das_semanas} dias.")
+    print(f"Data maior: {data_maior}")
+
+except ValueError:
+    print("Erro: Por favor, digite a data no formato DD/MM/AAAA.")
+
+# ==== EXERCÍCIO 7
+
+import re
+
+texto = input("Digite um texto: ")
+
+padrao_email = r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}"
+padrao_telefone = r"\(\d{2}\)\d{4,5}-\d{4}"
+
+emails = re.findall(padrao_email, texto)
+telefones = re.findall(padrao_telefone, texto)
+
+texto_limpo = re.sub(r"\s+", " ", texto).strip()
+
+print(f"Emails     : {emails}")
+print(f"Telefones  : {telefones}")
+print(f"Texto limpo: {texto_limpo}")
+
+
